@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+200.000 kernel marker session=run-02
+200.010 PM entering s2idle
+200.100 PM resuming devices
+200.120 bridge B link active
+200.130 data controller ready
+201.140 bridge A link readiness timeout
+201.160 root controller reset failed

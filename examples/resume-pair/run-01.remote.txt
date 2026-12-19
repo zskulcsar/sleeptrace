@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+100.000 kernel marker session=run-01
+100.010 PM entering s2idle
+100.100 PM resuming devices
+100.120 bridge B link active
+100.130 data controller ready
+100.140 bridge A link active
+100.160 root controller ready
+100.180 PM resume complete

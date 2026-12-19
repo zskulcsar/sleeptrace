@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+200.000 kernel marker session=run-02
+201.160 root controller reset failed
+201.190 root filesystem I/O error
+201.230 kernel panic: attempted to kill init
