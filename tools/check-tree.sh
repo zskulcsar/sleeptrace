@@ -17,6 +17,7 @@ while IFS= read -r -d '' file; do
         src/sleeptrace/remote.py|src/sleeptrace/receiver.py|tests/test_remote.py) ;;
         src/sleeptrace/config.py|src/sleeptrace/linux.py|src/sleeptrace/capture.py|src/sleeptrace/pstore.py|src/sleeptrace/cli.py) ;;
         config/capture.conf.example|tests/test_capture.py) ;;
+        src/sleeptrace/report.py|tests/test_report.py) ;;
         src/sleeptrace/suspend.py|src/sleeptrace/systemd.py|src/sleeptrace/resume.sh) ;;
         systemd/systemd-suspend.service.d/90-sleeptrace.conf|systemd/sleeptrace-recover.service) ;;
         examples/resume-pair/run-0[12].remote.txt|examples/resume-pair/run-02.pstore.txt) ;;

@@ -14,6 +14,10 @@ is s2idle on Ubuntu 24.04 x86-64 with a wired netconsole receiver.
 
 ## Try an investigation offline
 
+Use [offline reporting](docs/reporting.md) to list sessions, inspect evidence,
+compare timelines and save a private handoff. The walkthrough builds a local
+archive from the synthetic example using Python 3.12+.
+
 Read the [diagnostic guide](docs/diagnostics.md) and compare the two sessions
 in [resume-pair](examples/resume-pair/README.md). No hardware changes, root
 access or language model are needed. To try it with an agent, start a fresh

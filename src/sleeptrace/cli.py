@@ -11,10 +11,11 @@ import sys
 from .capture import check, recover, recover_pending
 from .config import Config
 from .linux import Linux
+from .report import render
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run preflight, a non-suspending marker check or session recovery."""
+    """Run offline analysis or non-suspending management commands."""
     parser = argparse.ArgumentParser(prog="sleeptrace", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for action, help_text in [
@@ -30,8 +31,50 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--json", action="store_true")
         if action == "recover":
             cmd.add_argument("session")
+    for action, help_text in [
+        ("sessions", "list local sessions, newest first"),
+        ("show", "show a session manifest"),
+        ("evidence", "inventory local artifacts and gaps"),
+        ("report", "reconstruct a session timeline"),
+        ("compare", "compare two sleep timelines, baseline first"),
+    ]:
+        cmd = commands.add_parser(action, help=help_text)
+        cmd.add_argument("--state-dir", type=Path, default=Path("/var/lib/sleeptrace"))
+        cmd.add_argument("--json", action="store_true")
+        if action == "report":
+            selection = cmd.add_mutually_exclusive_group(required=True)
+            selection.add_argument("session", nargs="?")
+            selection.add_argument(
+                "--last", action="store_true", help="latest sleep attempt"
+            )
+        elif action != "sessions":
+            cmd.add_argument("session")
+        if action == "compare":
+            cmd.add_argument("other")
+        if action in ("report", "compare"):
+            cmd.add_argument(
+                "--workspace",
+                type=Path,
+                help="create a private case directory with report and handoff",
+            )
+            cmd.add_argument(
+                "--export", type=Path, help="write a new redacted review JSON file"
+            )
     args = parser.parse_args(argv)
     try:
+        if hasattr(args, "state_dir"):
+            print(
+                render(
+                    args.state_dir,
+                    args.command,
+                    getattr(args, "session", None),
+                    getattr(args, "other", None),
+                    args.json,
+                    getattr(args, "export", None),
+                    getattr(args, "workspace", None),
+                )
+            )
+            return 0
         if os.geteuid() != 0:
             raise PermissionError("Run sleeptrace as root")
         cfg = Config.load(args.config)

@@ -3,6 +3,9 @@
 
 ## Establish what was observable
 
+For captured archives, start with [offline reporting](reporting.md). Read the
+last handoff first. Check `evidence` for gaps before interpreting `compare`.
+
 Record the symptom separately from the diagnosis. A black display with a
 responsive SSH session differs from an unreachable host. Losing SSH alone
 doesn't establish a hang: the network device also goes to sleep. Identify
