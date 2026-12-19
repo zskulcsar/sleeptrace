@@ -182,6 +182,8 @@ def _inspect(root: Path, s: Session, analyze: bool) -> Row:
                                     "power",
                                     "delegate_status",
                                     "early_resume",
+                                    "profile_data",
+                                    "profile_error",
                                 )
                                 if k in snapshot
                             },

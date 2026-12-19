@@ -11,6 +11,8 @@ synthetic evidence. The [Linux CLI](docs/linux-capture.md) supports `preflight`,
 The [automatic suspend integration](docs/automatic-suspend.md) is an inert
 systemd prototype; the wheel does not activate it. The first target
 is s2idle on Ubuntu 24.04 x86-64 with a wired netconsole receiver.
+Generic capture requires no hardware profile. The [profile interface](docs/profiles.md)
+is available for development; this build ships no device implementation.
 
 ## Try an investigation offline
 

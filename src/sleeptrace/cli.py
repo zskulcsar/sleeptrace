@@ -11,6 +11,7 @@ import sys
 from .capture import check, recover, recover_pending
 from .config import Config
 from .linux import Linux
+from .profile import preflight
 from .report import render
 
 
@@ -81,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         system = Linux()
         if args.command == "preflight":
             cfg.remote()
-            report = system.preflight(cfg)
+            report, _ = preflight(cfg, system)
         elif args.command == "recover-pending":
             report = {
                 "sessions": [

@@ -7,6 +7,7 @@ from dataclasses import replace
 from .config import Config
 from .linux import Linux
 from .pstore import archive
+from .profile import preflight
 from .receiver import read_file
 from .remote import validate_state
 from .session import Session, Evidence
@@ -15,10 +16,12 @@ from .session import Session, Evidence
 def check(cfg: Config, system: Linux) -> Session:
     """Verify the kernel-to-receiver path and collect both diagnostic snapshots."""
     with system.lock():
-        system.preflight(cfg)
+        preflight(cfg, system)
         remote = cfg.remote()
         session = Session(
-            transition="check", evidence=Evidence(pstore="disabled", kernel="missing")
+            profile=cfg.profile,
+            transition="check",
+            evidence=Evidence(pstore="disabled", kernel="missing"),
         )
         source = (str(cfg.source.ip), cfg.source_port)
         with system.network(cfg):

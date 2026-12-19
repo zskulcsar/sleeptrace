@@ -38,3 +38,5 @@ notices and changes for any adapted material before importing it.
 - The systemd templates, capture lifecycle, Bash resume helper and isolated
   tests were written for sleeptrace with AI assistance using the original
   investigation's before-sleep preparation and early resume logging approach.
+- The offline reports, hardware profile interface and synthetic tests were
+  written for sleeptrace with AI assistance.

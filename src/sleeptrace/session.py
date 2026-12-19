@@ -22,6 +22,9 @@ _REMOTE = {
 }
 
 
+PROFILE_IDS = ("lenovo-yoga-14akp10",)
+
+
 def _filename(session: str) -> str:
     if not isinstance(session, str) or not re.fullmatch(r"st-[0-9a-f]{32}", session):
         raise ValueError("Invalid session ID")
@@ -92,7 +95,7 @@ class Session:
             raise ValueError("Expected canonical UTC timestamp")
         if self.transition not in ("s2idle", "check") or self.profile not in (
             None,
-            "lenovo-yoga-14akp10",
+            *PROFILE_IDS,
         ):
             raise ValueError("Unsupported transition or profile")
         if self.mitigation != "disabled" and (

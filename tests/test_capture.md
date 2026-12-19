@@ -67,3 +67,21 @@
 * [x] **SLEEP_009** Package file consistency
 - Description: Check a temporary descriptor against matching, ambiguous and stale package records.
 - Expected: Accept only one matching systemd-sleep checksum.
+
+## Hardware profile contract
+
+* [x] **PROFILE_001** Explicit selection
+- Description: Parse absent, reserved, duplicate and unsafe profile values.
+- Expected: Default to generic capture and reject unavailable implementations before receiver startup.
+* [x] **PROFILE_002** Compatibility gates
+- Description: Exercise identity and prerequisite checks on a synthetic platform.
+- Expected: Reject mismatches before delegation and report a compatible profile without arming during checks.
+* [x] **PROFILE_003** Successful cycle
+- Description: Prepare temporary profile state after the marker and collect diagnostics on return.
+- Expected: Preserve the manifest identity and resume diagnostics, then restore the fixture.
+* [x] **PROFILE_004** Partial mutations
+- Description: Fail each of six hooks in turn and repeat teardown after restoration.
+- Expected: Block early delegation, preserve returned outcomes and evidence, and leave no owned state.
+* [x] **PROFILE_005** Delegate failure
+- Description: Combine a nonzero delegate return with interrupted disarm.
+- Expected: Preserve the delegate status and show both diagnostics and the teardown error in reports.

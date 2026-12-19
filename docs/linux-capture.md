@@ -24,7 +24,8 @@ absolute paths without symlinks. Create `state_dir` on persistent local storage
 with mode 0700 and `remote_dir` on the receiver with mode 0700 owned by the
 receiver account. Pin the receiver's verified host key in `known_hosts`.
 
-All keys are mandatory. Use literal ASCII `key=value`, one per line, no
+All example keys are mandatory. Omit the optional [profile](profiles.md) key
+for generic capture. Use literal ASCII `key=value`, one per line, no
 quoting or expansion. Use `#` at the beginning of a comment line. `source`
 includes the prefix length. Ports are decimal 1–65535. `receiver_lifetime`
 is in seconds (1–86400); `marker_timeout` is 1–60 seconds within that lifetime.

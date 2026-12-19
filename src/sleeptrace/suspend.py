@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from .config import Config
 from .linux import Linux
+from .profile import ProfileRun, preflight
 from .receiver import read_file, store
 from .session import Evidence, Session
 
@@ -31,13 +32,15 @@ def _after_return(cfg: Config, system: Linux, session: Session, status: int) -> 
 def cycle(cfg: Config, system: Linux, delegate: Callable[[Session], int]) -> Session:
     """Hold all capture resources across the caller's single sleep operation."""
     with system.lock():
-        system.preflight(cfg)
+        _, profile = preflight(cfg, system)
         remote = cfg.remote()
         session = Session(
-            evidence=Evidence(pstore="pending" if cfg.pstore else "disabled")
+            profile=cfg.profile,
+            evidence=Evidence(pstore="pending" if cfg.pstore else "disabled"),
         )
         session.save(cfg.state_dir)
         sid = session.session
+        run = ProfileRun(profile, session)
         entered = False
         try:
             with system.network(cfg):
@@ -53,16 +56,19 @@ def cycle(cfg: Config, system: Linux, delegate: Callable[[Session], int]) -> Ses
                     with system.netconsole(cfg, session, system.neighbour(cfg)):
                         system.emit(session)
                         remote.wait_marker(session, cfg.marker_timeout)
-                        store(
-                            cfg.state_dir / (sid + ".boot"),
-                            (
-                                system.root / "proc/sys/kernel/random/boot_id"
-                            ).read_bytes(),
-                        )
-                        entered = True
-                        status = delegate(session)
+                        with run.armed():
+                            store(
+                                cfg.state_dir / (sid + ".boot"),
+                                (
+                                    system.root / "proc/sys/kernel/random/boot_id"
+                                ).read_bytes(),
+                            )
+                            entered = True
+                            status = delegate(session)
+                            run.returned(status)
                     session = _after_return(cfg, system, session, status)
                     snapshot = json.loads(system.snapshot(cfg, session, "resume"))
+                    snapshot.update(run.snapshot)
                     ram = system.root / "run/sleeptrace" / (sid + ".ram.log")
                     if ram.exists():
                         snapshot["early_resume"] = (
@@ -83,4 +89,6 @@ def cycle(cfg: Config, system: Linux, delegate: Callable[[Session], int]) -> Ses
             raise
         if status:
             raise subprocess.CalledProcessError(status, "systemd-sleep suspend")
+        if run.errors:
+            raise run.errors[0]
         return session

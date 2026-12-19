@@ -10,11 +10,58 @@ import unittest
 from unittest.mock import patch
 from sleeptrace.config import Config
 from sleeptrace.linux import Linux
+from sleeptrace.profile import PROFILES, Profile
 from sleeptrace import Session
 
 EXAMPLE = (
     Path(__file__).resolve().parents[1] / "config/capture.conf.example"
 ).read_text()
+PROFILE = "lenovo-yoga-14akp10"
+
+
+class FixtureProfile(Profile):
+    """Model partial profile mutations using files on the synthetic platform."""
+
+    def profile_detect(self) -> bool:
+        return True
+
+    def step(self, name: str) -> None:
+        (self.root / name).touch()
+        if (self.root / ("fail-" + name)).exists():
+            raise OSError(name)
+
+    def profile_arm(self, session: Session) -> None:
+        if session.marker not in (self.root / "dev/kmsg").read_text():
+            raise AssertionError("armed before marker")
+        self.step("armed")
+
+    def profile_before_suspend(self, session: Session) -> None:
+        if not (self.root / "armed").exists():
+            raise AssertionError("not armed")
+        self.step("prepared")
+
+    def profile_after_resume(self, session: Session, status: int) -> None:
+        (self.root / "status").write_text(str(status))
+        self.step("returned")
+
+    def profile_collect(self, session: Session) -> dict[str, object]:
+        self.step("collected")
+        return {"status": int((self.root / "status").read_text())}
+
+    def profile_disarm(self) -> None:
+        (self.root / "armed").unlink(missing_ok=True)
+        self.fail_once("disarm")
+
+    def profile_cleanup(self) -> None:
+        for name in ("prepared", "status", "returned", "collected"):
+            (self.root / name).unlink(missing_ok=True)
+            self.fail_once("cleanup")
+
+    def fail_once(self, name: str) -> None:
+        trigger = self.root / ("fail-" + name)
+        if trigger.exists():
+            trigger.unlink()
+            raise OSError(name)
 
 
 class CaptureTests(unittest.TestCase):
@@ -252,6 +299,155 @@ class CaptureTests(unittest.TestCase):
             "preflight",
         )
         self.assertEqual(list(system.targets.iterdir()), [system.targets / "other"])
+
+    def test_profile_001_selection(self) -> None:
+        from sleeptrace.capture import check
+
+        self.assertIsNone(Config.parse(EXAMPLE).profile)
+        explicit = Config.parse(EXAMPLE + f"\nprofile={PROFILE}\n")
+        self.assertEqual(explicit.profile, PROFILE)
+        for name in ("auto", "../profile", "$(id)", PROFILE + "\nprofile=" + PROFILE):
+            with self.assertRaises(ValueError):
+                Config.parse(EXAMPLE + "\nprofile=" + name)
+        cfg, system = self.capture_path()
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            check(replace(cfg, profile=PROFILE), system)
+        self.assertFalse(list(cfg.remote_dir.iterdir()))
+
+    def test_profile_002_gates(self) -> None:
+        from sleeptrace.capture import check
+        from sleeptrace.suspend import cycle
+        from sleeptrace.cli import main
+        from io import StringIO
+
+        cfg, system = self.capture_path()
+        cfg = replace(cfg, profile=PROFILE)
+
+        class Probe(Profile):
+            def profile_detect(self) -> bool:
+                return (self.root / "supported").exists()
+
+            def profile_preflight(self) -> None:
+                if not (self.root / "compatible").exists():
+                    raise ValueError("incompatible topology")
+
+            def profile_arm(self, session: Session) -> None:
+                raise AssertionError("unexpected arm")
+
+        self.enterContext(patch.dict(PROFILES, {PROFILE: Probe}))
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            check(cfg, system)
+        (self.root / "supported").touch()
+        with self.assertRaisesRegex(ValueError, "incompatible topology"):
+            cycle(cfg, system, lambda _: self.fail("unexpected delegation"))
+        self.assertFalse(list(cfg.remote_dir.iterdir()))
+        (self.root / "compatible").touch()
+        with (
+            patch("sleeptrace.cli.os.geteuid", return_value=0),
+            patch.object(Config, "load", return_value=cfg),
+            patch("sleeptrace.cli.Linux", return_value=system),
+            patch("sys.stdout", new_callable=StringIO) as output,
+        ):
+            self.assertEqual(main(["preflight", "--json"]), 0)
+            self.assertEqual(json.loads(output.getvalue())["profile"], PROFILE)
+        self.assertEqual(check(cfg, system).profile, PROFILE)
+
+    def test_profile_003_cycle(self) -> None:
+        from sleeptrace.suspend import cycle
+
+        cfg, system = self.capture_path()
+        self.enterContext(patch.dict(PROFILES, {PROFILE: FixtureProfile}))
+
+        def delegate(session: Session) -> int:
+            self.assertTrue((self.root / "prepared").exists())
+            self.assertEqual(Session.load(self.root, session.session).profile, PROFILE)
+            return 0
+
+        result = cycle(replace(cfg, profile=PROFILE), system, delegate)
+        snapshot = json.loads((self.root / result.artifacts["resume"]).read_text())
+        self.assertEqual(snapshot["profile_data"], {"status": 0})
+        self.assertEqual(result.evidence.fwtrace, "disabled")
+        self.assertFalse((self.root / "armed").exists())
+        self.assertFalse((self.root / "prepared").exists())
+
+    def test_profile_004_rollback(self) -> None:
+        from sleeptrace.suspend import cycle
+
+        cfg, system = self.capture_path()
+        instances: list[FixtureProfile] = []
+
+        class RollbackProfile(FixtureProfile):
+            def __init__(self, root: Path) -> None:
+                super().__init__(root)
+                instances.append(self)
+
+        self.enterContext(patch.dict(PROFILES, {PROFILE: RollbackProfile}))
+        for phase in (
+            "armed",
+            "prepared",
+            "returned",
+            "collected",
+            "disarm",
+            "cleanup",
+        ):
+            with self.subTest(phase=phase):
+                before = set(self.root.glob("*.manifest.json"))
+                trigger = self.root / ("fail-" + phase)
+                trigger.touch()
+                calls: list[str] = []
+
+                def delegate(session: Session) -> int:
+                    calls.append(session.session)
+                    return 0
+
+                with self.assertRaisesRegex(OSError, phase):
+                    cycle(replace(cfg, profile=PROFILE), system, delegate)
+                trigger.unlink(missing_ok=True)
+                for name in ("armed", "prepared", "status", "returned", "collected"):
+                    self.assertFalse((self.root / name).exists(), name)
+                restored = set(self.root.iterdir())
+                instances[-1].profile_disarm()
+                instances[-1].profile_cleanup()
+                self.assertEqual(set(self.root.iterdir()), restored)
+                self.assertFalse(list(self.root.glob("*.boot")))
+                self.assertEqual(
+                    list(system.targets.iterdir()), [system.targets / "other"]
+                )
+                (manifest,) = set(self.root.glob("*.manifest.json")) - before
+                saved = Session.loads(manifest.read_text())
+                if phase in ("armed", "prepared"):
+                    self.assertEqual(calls, [])
+                    self.assertEqual(saved.outcome, "aborted")
+                else:
+                    self.assertEqual(calls, [saved.session])
+                    self.assertEqual(saved.outcome, "resumed")
+                    self.assertFalse(saved.pending_remote)
+                    self.assertIn(
+                        "profile_error",
+                        (self.root / saved.artifacts["resume"]).read_text(),
+                    )
+
+    def test_profile_005_delegate_error(self) -> None:
+        import subprocess
+        from sleeptrace.report import render
+        from sleeptrace.suspend import cycle
+
+        cfg, system = self.capture_path()
+        self.enterContext(patch.dict(PROFILES, {PROFILE: FixtureProfile}))
+        (self.root / "fail-disarm").touch()
+        with (
+            self.assertLogs(level="WARNING"),
+            self.assertRaises(subprocess.CalledProcessError) as error,
+        ):
+            cycle(replace(cfg, profile=PROFILE), system, lambda _: 7)
+        self.assertEqual(error.exception.returncode, 7)
+        report = json.loads(render(self.root, "report", None, None, True, None, None))[
+            "sessions"
+        ][0]
+        self.assertEqual(report["outcome"], "aborted")
+        self.assertEqual(report["snapshots"][-1]["profile_data"], {"status": 7})
+        self.assertEqual(report["snapshots"][-1]["profile_error"], "profile_disarm")
+        self.assertFalse((self.root / "armed").exists())
 
     def test_sleep_001_cycle(self) -> None:
         from sleeptrace.suspend import cycle

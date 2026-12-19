@@ -11,6 +11,7 @@ from typing import Self
 
 from .receiver import endpoint
 from .remote import Remote
+from .session import PROFILE_IDS
 
 
 def _path(value: str) -> Path:
@@ -49,6 +50,7 @@ class Config:
     receiver_lifetime: int
     marker_timeout: int
     pstore: bool
+    profile: str | None = None
 
     @classmethod
     def load(cls, path: Path) -> Self:
@@ -82,6 +84,9 @@ class Config:
             if not value or key not in keys or key in values:
                 raise ValueError(f"Invalid or duplicate setting at line {i}")
             values[key] = value
+        keys.remove("profile")
+        if "profile" in values and values["profile"] not in PROFILE_IDS:
+            raise ValueError("Unknown hardware profile")
         if keys - values.keys():
             raise ValueError(
                 "Missing settings: " + ", ".join(sorted(keys - values.keys()))
@@ -117,6 +122,7 @@ class Config:
             raise ValueError("Invalid network or pstore policy")
         lifetime = _number(values["receiver_lifetime"], 86400)
         return cls(
+            profile=values.get("profile"),
             interface=values["interface"],
             source=source,
             receiver=str(host),
