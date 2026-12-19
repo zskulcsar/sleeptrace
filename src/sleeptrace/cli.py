@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .capture import check, recover
+from .capture import check, recover, recover_pending
 from .config import Config
 from .linux import Linux
 
@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
         ("preflight", "inspect local prerequisites"),
         ("check", "verify kernel marker delivery over wired netconsole"),
         ("recover", "retry pending evidence collection"),
+        ("recover-pending", "retry interrupted suspend captures from prior boots"),
     ]:
         cmd = commands.add_parser(action, help=help_text)
         cmd.add_argument(
@@ -38,6 +39,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "preflight":
             cfg.remote()
             report = system.preflight(cfg)
+        elif args.command == "recover-pending":
+            report = {
+                "sessions": [
+                    json.loads(s.dumps()) for s in recover_pending(cfg, system)
+                ]
+            }
         else:
             result = (
                 check(cfg, system)

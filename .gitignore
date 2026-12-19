@@ -30,6 +30,7 @@ __pycache__/
 .mypy_cache/
 *.manifest.json
 *.owner
+st-*.boot
 st-*.json
 build/
 dist/

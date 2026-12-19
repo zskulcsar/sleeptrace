@@ -17,5 +17,8 @@ sleeptrace = "sleeptrace.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+sleeptrace = ["resume.sh"]
+
 [tool.mypy]
 python_version = "3.12"

@@ -2,6 +2,7 @@
 """Linux capture boundaries. This module never requests a power transition."""
 
 import fcntl
+import logging
 import os
 import json
 from datetime import UTC, datetime
@@ -109,6 +110,16 @@ class Linux:
         return subprocess.check_output(
             ["/usr/sbin/ip", "-j", *family, *args], text=True, timeout=5
         )
+
+    def kernel_log(self) -> bytes | None:
+        """Best-effort local ring-buffer snapshot after persistent I/O succeeds."""
+        if self.root != Path("/"):
+            return None
+        try:
+            return subprocess.check_output(["/usr/bin/dmesg", "--raw"], timeout=5)
+        except (OSError, subprocess.SubprocessError) as exc:
+            logging.warning("No kernel snapshot; consult netconsole: %s", exc)
+            return None
 
     @contextmanager
     def network(self, cfg: Config) -> Iterator[None]:

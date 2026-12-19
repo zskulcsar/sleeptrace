@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=Recover interrupted sleeptrace captures
+ConditionPathExists=/etc/sleeptrace/capture.conf
+Wants=network-online.target
+After=network-online.target systemd-pstore.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -m sleeptrace.cli recover-pending
+UMask=0077
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

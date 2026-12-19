@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - run: make check
+      - run: make check verify-units
       - run: |
           python3 -m venv .venv
           .venv/bin/pip install ruff==0.12.12 mypy==1.17.1

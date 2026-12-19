@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Non-suspending capture and recovery operations."""
 
+import subprocess
+from dataclasses import replace
+
 from .config import Config
 from .linux import Linux
 from .pstore import archive
+from .receiver import read_file
 from .remote import validate_state
 from .session import Session, Evidence
 
@@ -42,12 +46,47 @@ def recover(cfg: Config, system: Linux, sid: str) -> Session:
     """Try both channels even when one source is inaccessible."""
     with system.lock():
         validate_state(cfg.state_dir)
-        session = Session.load(cfg.state_dir, sid)
+        return _recover(cfg, system, Session.load(cfg.state_dir, sid))
+
+
+def _recover(cfg: Config, system: Linux, session: Session) -> Session:
+    try:
+        session = archive(cfg, system.root, session)
+    finally:
+        if session.pending_remote:
+            remote = cfg.remote()
+            with system.network(cfg):
+                session = remote.collect(session.session)
+    return session
+
+
+def recover_pending(cfg: Config, system: Linux) -> list[Session]:
+    """Retry interrupted suspend checkpoints independently, never inferring failure."""
+    validate_state(cfg.state_dir)
+    current = (system.root / "proc/sys/kernel/random/boot_id").read_bytes()
+    failures: list[Exception] = []
+    results: list[Session] = []
+    for checkpoint in sorted(cfg.state_dir.glob("st-*.boot")):
         try:
-            session = archive(cfg, system.root, session)
-        finally:
-            if session.pending_remote:
-                remote = cfg.remote()
-                with system.network(cfg):
-                    session = remote.collect(sid)
-        return session
+            with system.lock():
+                session = Session.load(cfg.state_dir, checkpoint.stem)
+                if (
+                    session.transition != "s2idle"
+                    or read_file(checkpoint, 128) == current
+                ):
+                    continue
+                if session.recovery == "unknown":
+                    session = replace(session, recovery="reboot")
+                if session.evidence.kernel == "pending":
+                    session = session.record("kernel", "missing")
+                session.save(cfg.state_dir)
+                session = _recover(cfg, system, session)
+                if not session.pending_remote and session.evidence.pstore != "pending":
+                    checkpoint.unlink()
+                results.append(session)
+        except (OSError, ValueError, subprocess.SubprocessError, ExceptionGroup) as exc:
+            exc.add_note(f"Pending session {checkpoint.stem}")
+            failures.append(exc)
+    if failures:
+        raise ExceptionGroup("Incomplete boot recovery", failures)
+    return results

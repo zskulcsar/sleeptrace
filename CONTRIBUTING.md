@@ -35,3 +35,6 @@ notices and changes for any adapted material before importing it.
 - The generic Linux CLI, configuration, network and pstore adapters and their
   fixtures were written for sleeptrace with AI assistance. Network restoration
   and incident grouping follow lessons from the same investigation.
+- The systemd templates, capture lifecycle, Bash resume helper and isolated
+  tests were written for sleeptrace with AI assistance using the original
+  investigation's before-sleep preparation and early resume logging approach.

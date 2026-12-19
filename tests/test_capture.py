@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from sleeptrace.config import Config
+from sleeptrace.linux import Linux
+from sleeptrace import Session
 
 EXAMPLE = (
     Path(__file__).resolve().parents[1] / "config/capture.conf.example"
@@ -181,12 +183,11 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(printk.read_text().split(), ["4", "4", "1", "7"])
         self.assertEqual(list(system.targets.iterdir()), [system.targets / "other"])
 
-    def test_linux_006_check(self) -> None:
+    def capture_path(self) -> tuple[Config, Linux]:
         import socket
         import shutil
         from ipaddress import IPv4Interface
         from sleeptrace.linux import Linux
-        from sleeptrace.capture import check
 
         cfg = self.fixture()
         system = Linux(self.root)
@@ -231,6 +232,12 @@ class CaptureTests(unittest.TestCase):
         self.enterContext(patch.object(system, "ip", ip))
         self.enterContext(patch.object(system, "emit", emit))
         self.enterContext(patch.object(system, "remove_target", shutil.rmtree))
+        return cfg, system
+
+    def test_linux_006_check(self) -> None:
+        from sleeptrace.capture import check
+
+        cfg, system = self.capture_path()
         session = check(cfg, system)
         self.assertFalse(session.pending_remote)
         self.assertEqual(session.transition, "check")
@@ -245,6 +252,223 @@ class CaptureTests(unittest.TestCase):
             "preflight",
         )
         self.assertEqual(list(system.targets.iterdir()), [system.targets / "other"])
+
+    def test_sleep_001_cycle(self) -> None:
+        from sleeptrace.suspend import cycle
+
+        cfg, system = self.capture_path()
+        calls = []
+
+        def delegate(session: Session) -> int:
+            calls.append(session.session)
+            (self.root / "run/sleeptrace").mkdir()
+            (self.root / "run/sleeptrace" / (session.session + ".ram.log")).write_text(
+                "delegate_status=0\n"
+            )
+            self.assertTrue((system.targets / session.session / "enabled").exists())
+            self.assertTrue((self.root / (session.session + ".boot")).is_file())
+            self.assertEqual(
+                Session.load(self.root, session.session).outcome, "unknown"
+            )
+            return 0
+
+        result = cycle(cfg, system, delegate)
+        self.assertEqual(calls, [result.session])
+        self.assertEqual(result.outcome, "resumed")
+        self.assertEqual(result.recovery, "same_boot")
+        self.assertFalse(list(self.root.glob("*.boot")))
+        self.assertEqual(result.evidence.pstore, "missing")
+        self.assertEqual(result.evidence.kernel, "missing")
+        self.assertIn(
+            "delegate_status=0", (self.root / result.artifacts["resume"]).read_text()
+        )
+        self.assertFalse(result.pending_remote)
+        self.assertEqual(result, Session.load(self.root, result.session))
+        self.assertEqual(
+            json.loads((self.root / result.artifacts["resume"]).read_text())["phase"],
+            "resume",
+        )
+        self.assertEqual(list(system.targets.iterdir()), [system.targets / "other"])
+
+    def test_sleep_002_gates(self) -> None:
+        from sleeptrace.suspend import cycle
+        from sleeptrace import Remote
+
+        cfg, system = self.capture_path()
+
+        def forbidden(session: Session) -> int:
+            self.fail("unexpected delegation")
+
+        with system.lock(), self.assertRaises(BlockingIOError):
+            cycle(cfg, system, forbidden)
+        for boundary, method in [
+            (system, "network"),
+            (Remote, "start"),
+            (system, "snapshot"),
+            (Remote, "wait_marker"),
+        ]:
+            with (
+                self.subTest(method=method),
+                patch.object(boundary, method, side_effect=TimeoutError(method)),
+                self.assertRaises(TimeoutError),
+            ):
+                cycle(cfg, system, forbidden)
+        attempts = [
+            Session.loads(path.read_text())
+            for path in self.root.glob("*.manifest.json")
+        ]
+        self.assertEqual([s.outcome for s in attempts], ["aborted"] * 4)
+        self.assertFalse(list(self.root.glob("*.boot")))
+        self.assertEqual(list(system.targets.iterdir()), [system.targets / "other"])
+
+    def test_sleep_003_error(self) -> None:
+        from sleeptrace.suspend import cycle
+        import subprocess
+
+        cfg, system = self.capture_path()
+        calls: list[str] = []
+
+        def fail(session: Session) -> int:
+            calls.append(session.session)
+            return 7
+
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            cycle(cfg, system, fail)
+        self.assertEqual(caught.exception.returncode, 7)
+        self.assertEqual(len(calls), 1)
+        attempt = Session.load(self.root, calls[0])
+        self.assertEqual(attempt.outcome, "aborted")
+        self.assertFalse(attempt.pending_remote)
+        self.assertEqual(list(system.targets.iterdir()), [system.targets / "other"])
+        self.assertEqual((self.root / "proc/sys/kernel/printk").read_text(), "4 4 1 7")
+
+    def test_sleep_004_storage_loss(self) -> None:
+        from sleeptrace.systemd import bridge
+        import shutil
+
+        self.fixture()
+        sid = Session().session
+        helper = self.root / "helper.sh"
+        shutil.copyfile(Path(__file__).parents[1] / "src/sleeptrace/resume.sh", helper)
+        fake = self.root / "fake"
+        fake.write_text(
+            "#!/bin/bash\n[[ $1 == suspend ]] || exit 9\n/bin/rm -- helper.sh fake\nexit 4\n"
+        )
+        fake.chmod(0o700)
+        report = self.root / "ram.log"
+        with fake.open("rb") as program:
+            result = bridge(self.root, program.fileno(), helper, report, sid)
+        self.assertEqual(result, 4)
+        self.assertFalse(helper.exists())
+        self.assertIn("delegate_status=4", report.read_text())
+        self.assertIn("mem_sleep=[s2idle] deep", report.read_text())
+        self.assertIn(sid, (self.root / "dev/kmsg").read_text())
+
+    def test_sleep_005_guard(self) -> None:
+        from sleeptrace.systemd import require_unit
+
+        with self.assertRaises(PermissionError):
+            require_unit()
+
+    def test_sleep_009_pinned_binary(self) -> None:
+        from sleeptrace.systemd import verify_package_file
+        import hashlib
+
+        fake = self.root / "fake"
+        fake.write_bytes(b"original package contents")
+        digest = hashlib.md5(fake.read_bytes(), usedforsecurity=False).hexdigest()
+        record = digest + "  usr/lib/systemd/systemd-sleep\n"
+        with fake.open("rb") as program:
+            verify_package_file(program.fileno(), record)
+            with self.assertRaises(PermissionError):
+                verify_package_file(program.fileno(), record + "\n" + record)
+            fake.write_bytes(b"replacement")
+            with self.assertRaises(PermissionError):
+                verify_package_file(program.fileno(), record)
+
+    def test_sleep_006_interrupted(self) -> None:
+        from sleeptrace.suspend import cycle
+        from sleeptrace.capture import recover_pending
+
+        cfg, system = self.capture_path()
+
+        def interrupt(session: Session) -> int:
+            raise InterruptedError("simulated lost caller")
+
+        with self.assertRaises(InterruptedError):
+            cycle(cfg, system, interrupt)
+        (checkpoint,) = self.root.glob("*.boot")
+        sid = checkpoint.stem
+        self.assertEqual(recover_pending(cfg, system), [])
+        (self.root / "proc/sys/kernel/random/boot_id").write_text("next-boot")
+        (self.root / "sys/fs/pstore/panic").write_text(
+            Session.load(self.root, sid).marker + "\n"
+        )
+        key = cfg.ssh_key
+        key.unlink()
+        with self.assertRaises(ExceptionGroup):
+            recover_pending(cfg, system)
+        recovered = Session.load(self.root, sid)
+        self.assertEqual(recovered.recovery, "reboot")
+        self.assertEqual(recovered.outcome, "unknown")
+        self.assertEqual(recovered.evidence.pstore, "available")
+        key.touch(mode=0o600)
+        (result,) = recover_pending(cfg, system)
+        self.assertEqual(result.evidence.netconsole, "available")
+        self.assertEqual(result.evidence.resume, "pending")
+        self.assertEqual(result.evidence.kernel, "missing")
+
+    def test_sleep_007_management(self) -> None:
+        from sleeptrace.cli import main
+        from io import StringIO
+
+        cfg, system = self.capture_path()
+        output = StringIO()
+        with (
+            patch("sys.stdout", output),
+            patch("sleeptrace.cli.os.geteuid", return_value=0),
+            patch.object(Config, "load", return_value=cfg),
+            patch("sleeptrace.cli.Linux", return_value=system),
+            patch(
+                "sleeptrace.systemd.bridge",
+                side_effect=AssertionError("unexpected delegation"),
+            ),
+        ):
+            for operation in ("preflight", "check", "recover-pending"):
+                self.assertEqual(main([operation, "--json"]), 0)
+            (session,) = self.root.glob("*.manifest.json")
+            self.assertEqual(
+                main(["recover", Session.loads(session.read_text()).session]), 0
+            )
+
+    def test_sleep_008_upload_interrupted(self) -> None:
+        from sleeptrace import Remote
+        from sleeptrace.capture import recover_pending
+        from sleeptrace.suspend import cycle
+
+        cfg, system = self.capture_path()
+        upload = Remote.upload
+
+        def disconnect(remote: Remote, session: Session, key: str, data: bytes) -> None:
+            if key == "resume":
+                raise ConnectionError("lost SSH after resume")
+            upload(remote, session, key, data)
+
+        with (
+            patch.object(Remote, "upload", disconnect),
+            self.assertRaises(ConnectionError),
+        ):
+            cycle(cfg, system, lambda _: 0)
+        (checkpoint,) = self.root.glob("*.boot")
+        attempt = Session.load(self.root, checkpoint.stem)
+        self.assertEqual(attempt.outcome, "resumed")
+        self.assertEqual(attempt.evidence.resume, "available")
+        self.assertTrue((self.root / attempt.artifacts["resume"]).is_file())
+        (self.root / "proc/sys/kernel/random/boot_id").write_text("later-boot")
+        (result,) = recover_pending(cfg, system)
+        self.assertEqual(result.recovery, "same_boot")
+        self.assertFalse(result.pending_remote)
+        self.assertFalse(checkpoint.exists())
 
     def test_linux_007_busy(self) -> None:
         from sleeptrace.linux import Linux

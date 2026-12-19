@@ -45,6 +45,7 @@ Allow enough receiver lifetime for SSH startup and both snapshots.
 sudo sleeptrace preflight --json
 sudo sleeptrace check --json
 sudo sleeptrace recover SESSION_ID --json
+sudo sleeptrace recover-pending --json
 ```
 
 Each accepts `--config /absolute/path` and works without `--json`. Replace
@@ -73,3 +74,5 @@ records to `<id>.pstore/`, verifies the bytes and leaves originals intact.
 Unmarked and ambiguous incidents stay unresolved. A remote error can return
 nonzero even when local recovery succeeded. Inspect the manifest and retry;
 `pending` means evidence is still outstanding, even on a zero exit code.
+`recover-pending` processes [automatic suspend checkpoints](automatic-suspend.md)
+from previous boots. Use `recover SESSION_ID` for a single session or a check.

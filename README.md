@@ -7,7 +7,9 @@ power-state failures, even when normal system logs are lost.
 **Investigation prototype.** This checkout contains the Python 3.12+
 [session protocol](docs/session-protocol.md), an [SSH receiver and collector](docs/remote.md), a diagnostic workflow and
 synthetic evidence. The [Linux CLI](docs/linux-capture.md) supports `preflight`,
-`check` and `recover`. These commands never request sleep. The first target
+`check`, `recover` and `recover-pending`. These commands never request sleep.
+The [automatic suspend integration](docs/automatic-suspend.md) is an inert
+systemd prototype; the wheel does not activate it. The first target
 is s2idle on Ubuntu 24.04 x86-64 with a wired netconsole receiver.
 
 ## Try an investigation offline
