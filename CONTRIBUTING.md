@@ -3,7 +3,7 @@
 
 Run `make check` from this checkout on Ubuntu 24.04 with Git, Make and
 ShellCheck and Python 3.12 installed. `make test` runs the offline protocol
-tests with only the standard library. Use `make lint-py tc-py` with Ruff
+and loopback tests with only the standard library. Use `make lint-py tc-py` with Ruff
 0.12.12 and mypy 1.17.1 as in CI. Review the staged diff before sharing. The checks cover
 working copies of tracked and non-ignored files, not history or release archives.
 
@@ -30,3 +30,5 @@ notices and changes for any adapted material before importing it.
   governs redistribution of the license document.
 - The v1 session library and tests are original sleeptrace code written with
   AI assistance. The artifact suffixes reflect the earlier investigation.
+- The receiver, SSH client and loopback tests were written for sleeptrace with
+  AI assistance, using the investigation's UDP workflow as a behavioral reference.

@@ -2,5 +2,6 @@
 """Public sleeptrace protocol types."""
 
 from .session import Evidence, Session
+from .remote import Remote
 
-__all__ = ["Evidence", "Session"]
+__all__ = ["Evidence", "Remote", "Session"]

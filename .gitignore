@@ -29,5 +29,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 *.manifest.json
+*.owner
+st-*.json
 build/
 dist/

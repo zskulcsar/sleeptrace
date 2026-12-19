@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 .PHONY: check test fmt-py lint-py tc-py
 test:
-	PYTHONPATH=src python3 -m unittest discover -s tests -v
+	PYTHONPATH=src python3 -m unittest discover -s tests -v $(TEST_ARGS)
 
 fmt-py:
 	ruff format src tests
