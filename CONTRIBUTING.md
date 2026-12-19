@@ -32,3 +32,6 @@ notices and changes for any adapted material before importing it.
   AI assistance. The artifact suffixes reflect the earlier investigation.
 - The receiver, SSH client and loopback tests were written for sleeptrace with
   AI assistance, using the investigation's UDP workflow as a behavioral reference.
+- The generic Linux CLI, configuration, network and pstore adapters and their
+  fixtures were written for sleeptrace with AI assistance. Network restoration
+  and incident grouping follow lessons from the same investigation.

@@ -11,6 +11,9 @@ requires-python = ">=3.12"
 license = "GPL-2.0-only"
 license-files = ["COPYING"]
 
+[project.scripts]
+sleeptrace = "sleeptrace.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

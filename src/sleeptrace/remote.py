@@ -40,13 +40,7 @@ class Remote:
             raise ValueError("Invalid account")
         if not self.directory.is_absolute() or ".." in self.directory.parts:
             raise ValueError("Absolute remote directory required")
-        if (
-            not self.state.is_dir()
-            or self.state.resolve() != self.state
-            or self.state.stat().st_mode & 0o077
-            or self.state.stat().st_uid != os.getuid()
-        ):
-            raise PermissionError("Private state directory required")
+        validate_state(self.state)
         self._credentials()
 
     def _credentials(self) -> None:
@@ -254,3 +248,14 @@ class Remote:
                 "Remote collection incomplete; retry pending artifacts", failures
             )
         return session
+
+
+def validate_state(state: Path) -> None:
+    """Require an existing private local evidence directory."""
+    if (
+        not state.is_dir()
+        or state.resolve() != state
+        or state.stat().st_mode & 0o077
+        or state.stat().st_uid != os.getuid()
+    ):
+        raise PermissionError("Private state directory required")

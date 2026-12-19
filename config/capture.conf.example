@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+interface=enp1s0
+source=192.0.2.10/24
+receiver=192.0.2.20
+source_port=6665
+receiver_port=6666
+ssh_user=capture
+ssh_port=22
+ssh_key=/etc/sleeptrace/id_ed25519
+known_hosts=/etc/sleeptrace/known_hosts
+remote_dir=/var/lib/sleeptrace/receiver
+state_dir=/var/lib/sleeptrace
+network=existing
+receiver_lifetime=43200
+marker_timeout=10
+pstore=true

@@ -90,7 +90,7 @@ class Session:
             or datetime.fromisoformat(self.created_at).isoformat() != self.created_at
         ):
             raise ValueError("Expected canonical UTC timestamp")
-        if self.transition != "s2idle" or self.profile not in (
+        if self.transition not in ("s2idle", "check") or self.profile not in (
             None,
             "lenovo-yoga-14akp10",
         ):

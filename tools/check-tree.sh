@@ -15,6 +15,8 @@ while IFS= read -r -d '' file; do
         .gitignore|Makefile|.github/workflows/check.yml|tools/check-tree.sh|*.md) ;;
         pyproject.toml|src/sleeptrace/__init__.py|src/sleeptrace/session.py|tests/test_session.py) ;;
         src/sleeptrace/remote.py|src/sleeptrace/receiver.py|tests/test_remote.py) ;;
+        src/sleeptrace/config.py|src/sleeptrace/linux.py|src/sleeptrace/capture.py|src/sleeptrace/pstore.py|src/sleeptrace/cli.py) ;;
+        config/capture.conf.example|tests/test_capture.py) ;;
         examples/resume-pair/run-0[12].remote.txt|examples/resume-pair/run-02.pstore.txt) ;;
         *) fail 'Review source before adding to allowlist' ;;
     esac

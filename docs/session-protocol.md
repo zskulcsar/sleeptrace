@@ -59,8 +59,10 @@ The ID is `st-` plus 32 random lowercase hex digits. The marker payload is
 framing. The ID is public correlation data, never a receiver ownership token.
 Keep process credentials and ownership tokens outside this manifest.
 
-`created_at` is UTC in Python `datetime.isoformat()` form. The only transition
-is `s2idle`. The optional `lenovo-yoga-14akp10` profile permits `runtime` or
+`created_at` is UTC in Python `datetime.isoformat()` form. `s2idle` denotes a
+sleep attempt. `check` denotes a non-suspending path test; the resume sidecar
+then contains a `post-check` snapshot and the sleep outcome stays unknown.
+Earlier prototype readers reject `check`. The optional `lenovo-yoga-14akp10` profile permits `runtime` or
 `boot` mitigation and a `pending` firmware trace. These describe effective
 settings; constructing a session does not change them on the host.
 
