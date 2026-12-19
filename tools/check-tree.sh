@@ -13,6 +13,7 @@ while IFS= read -r -d '' file; do
     case "$file" in
         COPYING) continue ;;
         .gitignore|Makefile|.github/workflows/check.yml|tools/check-tree.sh|*.md) ;;
+        pyproject.toml|src/sleeptrace/__init__.py|src/sleeptrace/session.py|tests/test_session.py) ;;
         examples/resume-pair/run-0[12].remote.txt|examples/resume-pair/run-02.pstore.txt) ;;
         *) fail 'Review source before adding to allowlist' ;;
     esac

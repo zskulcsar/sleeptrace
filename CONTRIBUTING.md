@@ -2,7 +2,9 @@
 # Contributing to sleeptrace
 
 Run `make check` from this checkout on Ubuntu 24.04 with Git, Make and
-ShellCheck installed. Review the staged diff before sharing. The checks cover
+ShellCheck and Python 3.12 installed. `make test` runs the offline protocol
+tests with only the standard library. Use `make lint-py tc-py` with Ruff
+0.12.12 and mypy 1.17.1 as in CI. Review the staged diff before sharing. The checks cover
 working copies of tracked and non-ignored files, not history or release archives.
 
 Use invented examples that reproduce the diagnostic ambiguity without copying
@@ -26,3 +28,5 @@ notices and changes for any adapted material before importing it.
 - `COPYING` is the unmodified Free Software Foundation license text supplied
   as `/usr/share/common-licenses/GPL-2` on Debian and Ubuntu. Its own notice
   governs redistribution of the license document.
+- The v1 session library and tests are original sleeptrace code written with
+  AI assistance. The artifact suffixes reflect the earlier investigation.

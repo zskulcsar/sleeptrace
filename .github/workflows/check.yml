@@ -11,3 +11,7 @@ jobs:
         with:
           persist-credentials: false
       - run: make check
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install ruff==0.12.12 mypy==1.17.1
+          PATH="$PWD/.venv/bin:$PATH" make lint-py tc-py
